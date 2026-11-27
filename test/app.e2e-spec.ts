@@ -299,6 +299,34 @@ describe('App (e2e, mongodb-memory-server)', () => {
           updatedAt: new Date(),
         },
       ]);
+      // справочник типов (FEAT-019): types-list и витрина главной читают его,
+      // «Скрытая» — активный тип без экскурсий (не должен попадать в публичные выборки)
+      await connection.db!.collection('excursion-types').insertMany([
+        {
+          name: 'Обзорная',
+          active: true,
+          showOnHome: true,
+          homeOrder: 2,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        {
+          name: 'Природная',
+          active: true,
+          showOnHome: true,
+          homeOrder: 1,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+        {
+          name: 'Скрытая',
+          active: true,
+          showOnHome: true,
+          homeOrder: 0,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        },
+      ]);
     });
 
     const search = (q: string) =>
@@ -378,12 +406,156 @@ describe('App (e2e, mongodb-memory-server)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      // порядок distinct не гарантирован — сравниваем множество имён
+      // справочник отдаёт порядок по homeOrder — сравниваем множество имён
       const names = res.body.data
         .map((item: { name: string }) => item.name)
         .sort();
       expect(names).toEqual(['Обзорная', 'Природная']);
       expect(res.body.data[0]).toMatchObject({ id: expect.any(Number) });
+    });
+  });
+
+  describe('excursion-types: витрина главной (FEAT-019)', () => {
+    it('GET /api/excursion-types/home — без авторизации, сортировка по homeOrder', async () => {
+      const res = await request(app.getHttpServer()).get(
+        '/api/excursion-types/home',
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.headers['cache-control']).toContain('max-age=3600');
+      // Природная (homeOrder 1) раньше Обзорной (2);
+      // «Скрытая» без актуальных экскурсий не попадает в витрину
+      const names = res.body.data.map((item: { name: string }) => item.name);
+      expect(names).toEqual(['Природная', 'Обзорная']);
+      expect(res.body.data[0]).toMatchObject({
+        name: 'Природная',
+        homeOrder: 1,
+      });
+    });
+  });
+
+  describe('excursion-types: admin CRUD и валидация типа экскурсии (FEAT-019)', () => {
+    const excursionPayload = {
+      name: 'Тестовая экскурсия',
+      description: ['День 1'],
+      type: 'Обзорная',
+      duration: 1,
+      price: 3000,
+      excursionStartDates: ['2099-07-01'],
+      cities: ['Орёл'],
+    };
+
+    let typeId: string;
+    let excursionId: string;
+
+    it('POST /api/admin/excursions с типом не из справочника — 400', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/admin/excursions')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ ...excursionPayload, type: 'Несуществующий' });
+
+      expect(res.status).toBe(400);
+      expect(res.body.success).toBe(false);
+    });
+
+    it('POST /api/admin/excursions с активным типом из справочника — 201', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/admin/excursions')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send(excursionPayload);
+
+      expect(res.status).toBe(201);
+      expect(res.body.data.type).toBe('Обзорная');
+
+      excursionId = res.body.data._id;
+    });
+
+    it('PUT /api/admin/excursions/:id с неизвестным типом — 400', async () => {
+      const res = await request(app.getHttpServer())
+        .put(`/api/admin/excursions/${excursionId}`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ type: 'Несуществующий' });
+
+      expect(res.status).toBe(400);
+    });
+
+    it('POST /api/admin/excursion-types — создание типа', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/admin/excursion-types')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ name: 'Паломническая', showOnHome: false, homeOrder: 5 });
+
+      expect(res.status).toBe(201);
+      expect(res.body.data.name).toBe('Паломническая');
+      expect(res.body.data.active).toBe(true);
+
+      typeId = res.body.data._id;
+    });
+
+    it('POST /api/admin/excursion-types с занятым названием — 409', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/admin/excursion-types')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ name: 'Паломническая' });
+
+      expect(res.status).toBe(409);
+    });
+
+    it('переименование типа каскадно обновляет экскурсии', async () => {
+      const setTypeRes = await request(app.getHttpServer())
+        .put(`/api/admin/excursions/${excursionId}`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ type: 'Паломническая' });
+      expect(setTypeRes.status).toBe(200);
+
+      const renameRes = await request(app.getHttpServer())
+        .put(`/api/admin/excursion-types/${typeId}`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ name: 'Паломнические' });
+      expect(renameRes.status).toBe(200);
+      expect(renameRes.body.data.name).toBe('Паломнические');
+
+      const excursionRes = await request(app.getHttpServer())
+        .get(`/api/admin/excursions/${excursionId}`)
+        .set('Authorization', `Bearer ${accessToken}`);
+      expect(excursionRes.body.data.type).toBe('Паломнические');
+    });
+
+    it('DELETE /api/admin/excursion-types/:id используемого типа — 409', async () => {
+      const res = await request(app.getHttpServer())
+        .delete(`/api/admin/excursion-types/${typeId}`)
+        .set('Authorization', `Bearer ${accessToken}`);
+
+      expect(res.status).toBe(409);
+    });
+
+    it('DELETE /api/admin/excursion-types/:id свободного типа — 200', async () => {
+      const freeRes = await request(app.getHttpServer())
+        .put(`/api/admin/excursions/${excursionId}`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ type: 'Обзорная' });
+      expect(freeRes.status).toBe(200);
+
+      const res = await request(app.getHttpServer())
+        .delete(`/api/admin/excursion-types/${typeId}`)
+        .set('Authorization', `Bearer ${accessToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.deletedCount).toBe(1);
+    });
+
+    it('GET /api/admin/excursion-types — пагинированный список', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/admin/excursion-types')
+        .set('Authorization', `Bearer ${accessToken}`);
+
+      expect(res.status).toBe(200);
+      expect(res.body.meta.pagination.total).toBe(3);
+      // сортировка по homeOrder, затем по имени
+      const orders = res.body.data.map(
+        (item: { homeOrder: number }) => item.homeOrder,
+      );
+      expect(orders).toEqual([0, 1, 2]);
     });
   });
 });

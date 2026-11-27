@@ -3,10 +3,12 @@ import { getModelToken } from '@nestjs/mongoose';
 import { NotFoundException } from '@nestjs/common';
 import { ExcursionsService } from './excursions.service.js';
 import { Excursion } from './schemas/excursions.schema.js';
+import { ExcursionType } from '../excursion-types/schemas/excursion-type.schema.js';
 
 describe('ExcursionsService', () => {
   let service: ExcursionsService;
   const excursionModel = { aggregate: vi.fn() };
+  const excursionTypeModel = { find: vi.fn() };
 
   const validId = '507f1f77bcf86cd799439011';
 
@@ -16,6 +18,10 @@ describe('ExcursionsService', () => {
       providers: [
         ExcursionsService,
         { provide: getModelToken(Excursion.name), useValue: excursionModel },
+        {
+          provide: getModelToken(ExcursionType.name),
+          useValue: excursionTypeModel,
+        },
       ],
     }).compile();
 

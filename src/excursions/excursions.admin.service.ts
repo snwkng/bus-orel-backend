@@ -1,7 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { QueryFilter, Model } from 'mongoose';
 import { Excursion, ExcursionDocument } from './schemas/excursions.schema.js';
+import {
+  ExcursionType,
+  ExcursionTypeDocument,
+} from '../excursion-types/schemas/excursion-type.schema.js';
 import { CreateExcursionDto } from './dto/create-excursion.dto.js';
 import { UpdateExcursionDto } from './dto/update-excursion.dto.js';
 import { mapToSelectItem } from '../common/utils/mapper.util.js';
@@ -17,6 +21,8 @@ export class ExcursionsAdminService extends BaseAdminService<ExcursionDocument> 
   constructor(
     @InjectModel(Excursion.name)
     excursionModel: Model<ExcursionDocument>,
+    @InjectModel(ExcursionType.name)
+    private readonly excursionTypeModel: Model<ExcursionTypeDocument>,
   ) {
     super(excursionModel, {
       notFound: 'Экскурсия не найдена',
@@ -26,6 +32,7 @@ export class ExcursionsAdminService extends BaseAdminService<ExcursionDocument> 
   }
 
   async createExcursion(dto: CreateExcursionDto) {
+    await this.assertTypeIsUsable(dto.type);
     return this.create(dto);
   }
 
@@ -67,6 +74,9 @@ export class ExcursionsAdminService extends BaseAdminService<ExcursionDocument> 
   }
 
   async updateExcursion(id: string, dto: UpdateExcursionDto) {
+    if (dto.type !== undefined) {
+      await this.assertTypeIsUsable(dto.type);
+    }
     return this.update(id, dto);
   }
 
@@ -80,11 +90,26 @@ export class ExcursionsAdminService extends BaseAdminService<ExcursionDocument> 
   }
 
   async getTypesList(): Promise<SelectItemDto[]> {
-    const res = await this.model
-      .distinct('type', {
-        type: { $exists: true, $nin: [null, ''] },
-      })
+    // справочник типов — источник для селекта в форме экскурсии
+    const types = await this.excursionTypeModel
+      .find({ active: true })
+      .sort({ name: 1 })
+      .select({ name: 1 })
+      .lean()
       .exec();
-    return mapToSelectItem(res);
+    return mapToSelectItem(types.map((t) => t.name));
+  }
+
+  // экскурсию можно сохранить только с активным типом из справочника
+  private async assertTypeIsUsable(typeName: string) {
+    const usable = await this.excursionTypeModel
+      .exists({ name: typeName, active: true })
+      .exec();
+
+    if (!usable) {
+      throw new BadRequestException(
+        `Тип экскурсии «${typeName}» не найден в справочнике или неактивен`,
+      );
+    }
   }
 }

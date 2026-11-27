@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { UsersModule } from './users/users.module.js';
 import { ExcursionsModule } from './excursions/excursions.module.js';
+import { ExcursionTypesModule } from './excursion-types/excursion-types.module.js';
 import { HotelsModule } from './hotels/hotels.module.js';
 import { BusToursModule } from './bus-tours/bus-tours.module.js';
 import { AuthModule } from './auth/auth.module.js';
@@ -34,6 +35,7 @@ import { validateEnv } from './config/env.validation.js';
     }),
     UsersModule,
     ExcursionsModule,
+    ExcursionTypesModule,
     HotelsModule,
     AuthModule,
     UploadModule,

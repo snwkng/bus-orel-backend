@@ -2,6 +2,10 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, PipelineStage, QueryFilter, Types } from 'mongoose';
 import { Excursion, ExcursionDocument } from './schemas/excursions.schema.js';
+import {
+  ExcursionType,
+  ExcursionTypeDocument,
+} from '../excursion-types/schemas/excursion-type.schema.js';
 import { ExcursionQueryDto } from './dto/excursion-query.dto.js';
 import { mapToSelectItem } from '../common/utils/mapper.util.js';
 import { SelectItemDto } from '../common/dto/select-item.dto.js';
@@ -33,6 +37,8 @@ export class ExcursionsService {
   constructor(
     @InjectModel(Excursion.name)
     private readonly excursionModel: Model<ExcursionDocument>,
+    @InjectModel(ExcursionType.name)
+    private readonly excursionTypeModel: Model<ExcursionTypeDocument>,
   ) {}
 
   async getAllExcursions(
@@ -123,13 +129,25 @@ export class ExcursionsService {
   async getTypesList(): Promise<SelectItemDto[]> {
     const today = new Date();
 
-    // Возвращаем только те типы, где есть актуальные экскурсии
-    const res = await this.excursionModel
+    // Возвращаем только активные типы справочника, по которым есть актуальные экскурсии
+    const usedNames = await this.excursionModel
       .distinct('type', {
         type: { $exists: true, $nin: [null, ''] },
         excursionStartDates: { $elemMatch: { $gte: today } },
       })
       .exec();
-    return mapToSelectItem(res);
+
+    if (!usedNames.length) {
+      return [];
+    }
+
+    const types = await this.excursionTypeModel
+      .find({ active: true, name: { $in: usedNames } })
+      .sort({ homeOrder: 1, name: 1 })
+      .select({ name: 1 })
+      .lean()
+      .exec();
+
+    return mapToSelectItem(types.map((t) => t.name));
   }
 }
