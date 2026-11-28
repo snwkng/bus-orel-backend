@@ -557,5 +557,75 @@ describe('App (e2e, mongodb-memory-server)', () => {
       );
       expect(orders).toEqual([0, 1, 2]);
     });
+
+    it('GET /api/admin/excursion-types — счётчики экскурсий по типам', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/api/admin/excursion-types')
+        .set('Authorization', `Bearer ${accessToken}`);
+
+      expect(res.status).toBe(200);
+      const byName = Object.fromEntries(
+        res.body.data.map(
+          (item: {
+            name: string;
+            excursionsCount: number;
+            upcomingExcursionsCount: number;
+          }) => [item.name, item],
+        ),
+      );
+      // «Обзорная»: «Золотое кольцо» + «Тестовая экскурсия» (обе с будущими датами)
+      expect(byName['Обзорная'].excursionsCount).toBe(2);
+      expect(byName['Обзорная'].upcomingExcursionsCount).toBe(2);
+      // «Природная»: «Карельские водопады» с будущей датой
+      expect(byName['Природная'].excursionsCount).toBe(1);
+      expect(byName['Природная'].upcomingExcursionsCount).toBe(1);
+      // «Скрытая» — без экскурсий
+      expect(byName['Скрытая'].excursionsCount).toBe(0);
+      expect(byName['Скрытая'].upcomingExcursionsCount).toBe(0);
+    });
+
+    it('PUT /api/admin/excursion-types/order — пересортировка одним запросом', async () => {
+      const listRes = await request(app.getHttpServer())
+        .get('/api/admin/excursion-types')
+        .set('Authorization', `Bearer ${accessToken}`);
+      const ids = listRes.body.data
+        .map((item: { _id: string }) => item._id)
+        .reverse();
+
+      const res = await request(app.getHttpServer())
+        .put('/api/admin/excursion-types/order')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ ids });
+
+      expect(res.status).toBe(200);
+
+      const after = await request(app.getHttpServer())
+        .get('/api/admin/excursion-types')
+        .set('Authorization', `Bearer ${accessToken}`);
+      expect(after.body.data.map((item: { _id: string }) => item._id)).toEqual(
+        ids,
+      );
+      expect(
+        after.body.data.map((item: { homeOrder: number }) => item.homeOrder),
+      ).toEqual([0, 1, 2]);
+    });
+
+    it('PUT /api/admin/excursion-types/order с неизвестным id — 400', async () => {
+      const res = await request(app.getHttpServer())
+        .put('/api/admin/excursion-types/order')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ ids: ['507f1f77bcf86cd799439099'] });
+
+      expect(res.status).toBe(400);
+    });
+
+    it('PUT /api/admin/excursion-types/order с некорректным id — 400', async () => {
+      const res = await request(app.getHttpServer())
+        .put('/api/admin/excursion-types/order')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ ids: ['not-an-object-id'] });
+
+      expect(res.status).toBe(400);
+    });
   });
 });

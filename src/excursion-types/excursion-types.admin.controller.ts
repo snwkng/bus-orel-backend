@@ -16,6 +16,11 @@ import { DeleteResult } from 'mongodb';
 import { ExcursionTypesAdminService } from './excursion-types.admin.service.js';
 import { CreateExcursionTypeDto } from './dto/create-excursion-type.dto.js';
 import { UpdateExcursionTypeDto } from './dto/update-excursion-type.dto.js';
+import { AdminExcursionTypeDto } from './dto/admin-excursion-type.dto.js';
+import {
+  ReorderExcursionTypesDto,
+  ReorderResultDto,
+} from './dto/reorder-excursion-types.dto.js';
 import { ExcursionType } from './schemas/excursion-type.schema.js';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth/jwt-auth.guard.js';
 import { PaginationDto } from '../common/dto/pagination.dto.js';
@@ -41,10 +46,20 @@ export class ExcursionTypesAdminController {
   }
 
   @ApiOperation({ summary: 'Get all excursion types' })
-  @ApiWrappedResponse(ExcursionType, { isArray: true, paginated: true })
+  @ApiWrappedResponse(AdminExcursionTypeDto, { isArray: true, paginated: true })
   @Get()
   getAll(@Query() pagination: PaginationDto) {
     return this.excursionTypesAdminService.getAllTypes(pagination);
+  }
+
+  @ApiOperation({
+    summary:
+      'Reorder excursion types (homeOrder каждого типа = его индекс в массиве ids)',
+  })
+  @ApiWrappedResponse(ReorderResultDto)
+  @Put('order')
+  reorder(@Body() dto: ReorderExcursionTypesDto): Promise<ReorderResultDto> {
+    return this.excursionTypesAdminService.reorderTypes(dto.ids);
   }
 
   @ApiOperation({ summary: 'Get one excursion type' })
