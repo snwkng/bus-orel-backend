@@ -1,6 +1,12 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, PipelineStage, QueryFilter, Types } from 'mongoose';
+import {
+  Model,
+  PipelineStage,
+  QueryFilter,
+  Types,
+  isValidObjectId,
+} from 'mongoose';
 import { Excursion, ExcursionDocument } from './schemas/excursions.schema.js';
 import {
   ExcursionType,
@@ -66,6 +72,7 @@ export class ExcursionsService {
       {
         $project: {
           name: 1,
+          slug: 1,
           type: 1,
           cities: 1,
           price: 1,
@@ -96,13 +103,14 @@ export class ExcursionsService {
     };
   }
 
-  async getExcursion(id: string) {
+  async getExcursion(idOrSlug: string) {
     const today = new Date();
+    // ЧПУ: ObjectId — старый формат ссылки, иначе ищем по slug
+    const match = isValidObjectId(idOrSlug)
+      ? { _id: new Types.ObjectId(idOrSlug) }
+      : { slug: idOrSlug };
     const result = await this.excursionModel
-      .aggregate([
-        { $match: { _id: new Types.ObjectId(id) } },
-        buildFutureDatesStage(today),
-      ])
+      .aggregate([{ $match: match }, buildFutureDatesStage(today)])
       .exec();
 
     const excursion = result[0];

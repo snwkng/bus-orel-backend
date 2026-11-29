@@ -14,6 +14,13 @@ export class Excursion extends BaseDocument {
   name: string;
 
   @ApiProperty({
+    example: 'zolotoe-koltso-rossii',
+    description: 'ЧПУ (slug) — генерируется из названия при создании',
+  })
+  @Prop({ type: String, trim: true })
+  slug?: string;
+
+  @ApiProperty({
     example: ['Посещение храмов', 'Обед в трапезной'],
     description: 'Описание экскурсии (массив этапов или параграфов)',
   })
@@ -89,3 +96,5 @@ export class Excursion extends BaseDocument {
 export const ExcursionSchema = SchemaFactory.createForClass(Excursion);
 
 ExcursionSchema.index({ createdAt: -1, _id: -1 });
+// ЧПУ уникален; sparse — документы без slug (до бэкфилла) в индекс не попадают
+ExcursionSchema.index({ slug: 1 }, { unique: true, sparse: true });

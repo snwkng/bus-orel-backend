@@ -18,6 +18,7 @@ import { PaginationDto } from '../common/dto/pagination.dto.js';
 import { PaginatedResponse } from '../common/interfaces/pagination.interface.js';
 import { BaseAdminService } from '../common/services/base-admin.service.js';
 import { buildSort, paginate } from '../common/utils/pagination.util.js';
+import { generateUniqueSlug } from '../common/utils/slug.util.js';
 
 @Injectable()
 export class HotelsAdminService extends BaseAdminService<Hotel> {
@@ -35,8 +36,9 @@ export class HotelsAdminService extends BaseAdminService<Hotel> {
   }
 
   async createHotel(dto: CreateHotelDto) {
+    const slug = await generateUniqueSlug(this.model, dto.name);
     // по умолчанию создаем не опубликованные туры
-    return this.create({ ...dto, published: false });
+    return this.create({ ...dto, published: false, slug });
   }
 
   async getHotels(

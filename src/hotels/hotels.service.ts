@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, QueryFilter } from 'mongoose';
+import { Model, QueryFilter, isValidObjectId } from 'mongoose';
 import { Hotel } from '../hotels/schemas/hotels.schema.js';
 import { HotelQueryDto } from './dto/hotel-query.dto.js';
 import { mapToSelectItem } from '../common/utils/mapper.util.js';
@@ -38,6 +38,7 @@ export class HotelsService {
       // карточке тура нужны только эти поля; images — первый элемент (превью)
       {
         name: 1,
+        slug: 1,
         minPrice: 1,
         'address.city': 1,
         images: { $slice: 1 },
@@ -46,11 +47,12 @@ export class HotelsService {
     );
   }
 
-  async getHotel(id: string): Promise<Hotel> {
-    const hotel = await this.hotelModel
-      .findOne({ _id: id, published: true })
-      .lean()
-      .exec();
+  async getHotel(idOrSlug: string): Promise<Hotel> {
+    // ЧПУ: ObjectId — старый формат ссылки, иначе ищем по slug
+    const filter: QueryFilter<Hotel> = isValidObjectId(idOrSlug)
+      ? { _id: idOrSlug, published: true }
+      : { slug: idOrSlug, published: true };
+    const hotel = await this.hotelModel.findOne(filter).lean().exec();
 
     if (!hotel) {
       throw new NotFoundException('Страница не найдена');

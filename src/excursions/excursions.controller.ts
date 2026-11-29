@@ -4,7 +4,6 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Excursion } from './schemas/excursions.schema.js';
 import { ExcursionQueryDto } from './dto/excursion-query.dto.js';
 import { SelectItemDto } from '../common/dto/select-item.dto.js';
-import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe.js';
 import { ApiWrappedResponse } from '../common/decorators/api-wrapped-response.decorator.js';
 
 @ApiTags('Excursions')
@@ -35,10 +34,10 @@ export class ExcursionsController {
     return this.excursionsService.getAllExcursions(params, params);
   }
 
-  @ApiOperation({ summary: 'Get one excursion' })
+  @ApiOperation({ summary: 'Get one excursion by id or slug' })
   @ApiWrappedResponse(Excursion)
   @Get(':id')
-  getOne(@Param('id', ParseObjectIdPipe) id: string): Promise<Excursion> {
+  getOne(@Param('id') id: string): Promise<Excursion> {
     return this.excursionsService.getExcursion(id);
   }
 }

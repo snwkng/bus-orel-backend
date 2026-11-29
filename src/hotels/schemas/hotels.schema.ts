@@ -17,6 +17,13 @@ export class Hotel extends BaseDocument {
   name: string;
 
   @ApiProperty({
+    example: 'avrora',
+    description: 'ЧПУ (slug) — генерируется из названия при создании',
+  })
+  @Prop({ type: String, trim: true })
+  slug?: string;
+
+  @ApiProperty({
     example: 'гостиница',
     description: 'Hotel type',
   })
@@ -111,3 +118,5 @@ export const HotelSchema = SchemaFactory.createForClass(Hotel);
 
 // Составной индекс для оптимизации поиска в публичной части
 HotelSchema.index({ published: 1, 'address.city': 1, seaType: 1 });
+// ЧПУ уникален; sparse — документы без slug (до бэкфилла) в индекс не попадают
+HotelSchema.index({ slug: 1 }, { unique: true, sparse: true });

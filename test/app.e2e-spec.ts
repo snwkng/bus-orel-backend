@@ -86,16 +86,14 @@ describe('App (e2e, mongodb-memory-server)', () => {
       });
     });
 
-    it('GET /api/hotels/:id с битым id — 400 с контрактом ошибки', async () => {
+    it('GET /api/hotels/:id с неизвестным slug — 404 с контрактом ошибки', async () => {
       const res = await request(app.getHttpServer()).get('/api/hotels/bad-id');
 
-      expect(res.status).toBe(400);
+      expect(res.status).toBe(404);
       expect(res.body.success).toBe(false);
       expect(res.body.data).toBeNull();
-      expect(res.body.error.statusCode).toBe(400);
-      expect(res.body.error.message).toEqual([
-        'Некорректный формат идентификатора',
-      ]);
+      expect(res.body.error.statusCode).toBe(404);
+      expect(res.body.error.message).toEqual(['Страница не найдена']);
     });
 
     it('GET /api/excursions — пустой список', async () => {
@@ -191,6 +189,8 @@ describe('App (e2e, mongodb-memory-server)', () => {
       expect(res.status).toBe(201);
       expect(res.body.data.name).toBe('Аврора');
       expect(res.body.data.published).toBe(false);
+      // ЧПУ генерируется из названия при создании (FEAT-020)
+      expect(res.body.data.slug).toBe('avrora');
 
       hotelId = res.body.data._id;
     });
@@ -250,6 +250,13 @@ describe('App (e2e, mongodb-memory-server)', () => {
       expect(oneRes.body.data.name).toBe('Аврора');
       // детальная отдаёт документ целиком
       expect(oneRes.body.data.rooms).toHaveLength(1);
+
+      // ЧПУ: детальная доступна и по slug (FEAT-020)
+      const slugRes = await request(app.getHttpServer()).get(
+        '/api/hotels/avrora',
+      );
+      expect(slugRes.status).toBe(200);
+      expect(slugRes.body.data._id).toBe(hotelId);
     });
 
     it('DELETE /api/admin/hotels/:id — удаление', async () => {
@@ -283,6 +290,7 @@ describe('App (e2e, mongodb-memory-server)', () => {
         {
           ...excursionTemplate,
           name: 'Золотое кольцо',
+          slug: 'zolotoe-koltso',
           type: 'Обзорная',
           cities: ['Москва', 'Владимир'],
           excursionStartDates: [futureDate],
@@ -387,6 +395,17 @@ describe('App (e2e, mongodb-memory-server)', () => {
       expect(res.body.data[0].description).toBeUndefined();
       expect(res.body.data[0].type).toBe('Обзорная');
       expect(res.body.data[0].images?.length ?? 0).toBeLessThanOrEqual(1);
+      // slug в публичной list-проекции (FEAT-020)
+      expect(res.body.data[0].slug).toBe('zolotoe-koltso');
+    });
+
+    it('GET /api/excursions/:slug — детальная по ЧПУ (FEAT-020)', async () => {
+      const res = await request(app.getHttpServer()).get(
+        '/api/excursions/zolotoe-koltso',
+      );
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.name).toBe('Золотое кольцо');
     });
 
     it('GET /api/excursions?type= — регистрозависим, другой регистр не находит', async () => {
@@ -466,8 +485,25 @@ describe('App (e2e, mongodb-memory-server)', () => {
 
       expect(res.status).toBe(201);
       expect(res.body.data.type).toBe('Обзорная');
+      // ЧПУ генерируется из названия при создании (FEAT-020)
+      expect(res.body.data.slug).toBe('testovaya-ekskursiya');
 
       excursionId = res.body.data._id;
+    });
+
+    it('POST /api/admin/excursions с тем же названием — slug с суффиксом', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/api/admin/excursions')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send(excursionPayload);
+
+      expect(res.status).toBe(201);
+      expect(res.body.data.slug).toBe('testovaya-ekskursiya-2');
+
+      // убираем дубль, чтобы не влиять на счётчики в следующих тестах
+      await request(app.getHttpServer())
+        .delete(`/api/admin/excursions/${res.body.data._id}`)
+        .set('Authorization', `Bearer ${accessToken}`);
     });
 
     it('PUT /api/admin/excursions/:id с неизвестным типом — 400', async () => {

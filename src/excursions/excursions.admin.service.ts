@@ -15,6 +15,7 @@ import { PaginationDto } from '../common/dto/pagination.dto.js';
 import { PaginatedResponse } from '../common/interfaces/pagination.interface.js';
 import { BaseAdminService } from '../common/services/base-admin.service.js';
 import { buildSort, paginate } from '../common/utils/pagination.util.js';
+import { generateUniqueSlug } from '../common/utils/slug.util.js';
 
 @Injectable()
 export class ExcursionsAdminService extends BaseAdminService<ExcursionDocument> {
@@ -33,7 +34,8 @@ export class ExcursionsAdminService extends BaseAdminService<ExcursionDocument> 
 
   async createExcursion(dto: CreateExcursionDto) {
     await this.assertTypeIsUsable(dto.type);
-    return this.create(dto);
+    const slug = await generateUniqueSlug(this.model, dto.name);
+    return this.create({ ...dto, slug });
   }
 
   async getAllExcursions(

@@ -4,7 +4,6 @@ import { HotelsService } from './hotels.service.js';
 import { Hotel } from './schemas/hotels.schema.js';
 import { SelectItemDto } from '../common/dto/select-item.dto.js';
 import { HotelQueryDto } from './dto/hotel-query.dto.js';
-import { ParseObjectIdPipe } from '../common/pipes/parse-object-id.pipe.js';
 import { ApiWrappedResponse } from '../common/decorators/api-wrapped-response.decorator.js';
 
 @ApiTags('hotels')
@@ -40,10 +39,10 @@ export class HotelsController {
     return this.hotelsService.getHotels(params, params);
   }
 
-  @ApiOperation({ summary: 'Get hotel' })
+  @ApiOperation({ summary: 'Get hotel by id or slug' })
   @ApiWrappedResponse(Hotel)
   @Get(':id')
-  getOne(@Param('id', ParseObjectIdPipe) id: string): Promise<Hotel> {
+  getOne(@Param('id') id: string): Promise<Hotel> {
     return this.hotelsService.getHotel(id);
   }
 }
